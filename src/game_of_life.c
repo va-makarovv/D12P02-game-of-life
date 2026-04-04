@@ -11,7 +11,7 @@
 #define SPEED_MAX 255
 #define SPEED_START 15
 
-/* сдвигает координату на торе: отрицательные и >= dim заворачиваются в диапазон 0..dim-1 */
+/* сдвигает координату */
 static int wrap_pm1(int v, int dim) {
     int res = v;
     if (v < 0) {
@@ -22,7 +22,7 @@ static int wrap_pm1(int v, int dim) {
     return res;
 }
 
-/* считает живых соседей восьмерки вокруг клетки (y,x) с учётом тороидальных краёв */
+/* считает живых соседей восьмерки вокруг клетки с учётом краёв */
 static int count_live_neighbors(const unsigned char* grid, int y, int x) {
     int n = 0;
     for (int dy = -1; dy <= 1; dy++) {
@@ -37,7 +37,7 @@ static int count_live_neighbors(const unsigned char* grid, int y, int x) {
     return n;
 }
 
-/* строит следующее поколение по правилам конвея: cur читает, результат в nxt */
+/* строит следующее поколение */
 static void compute_next(const unsigned char* cur, unsigned char* nxt) {
     for (int y = 0; y < HEIGHT; y++) {
         for (int x = 0; x < WIDTH; x++) {
@@ -62,7 +62,7 @@ static void swap(unsigned char** a, unsigned char** b) {
     *b = t;
 }
 
-/* парсит одну строку line длины width в ряд row сетки: * живая, пробел мёртвая, иначе ошибка */
+/* парсит одну строку по живым мёртвым*/
 static int parse_grid_row(const char* line, int row, unsigned char* out) {
     int res = 0;
     for (int col = 0; col < WIDTH && res == 0; col++) {
@@ -72,14 +72,14 @@ static int parse_grid_row(const char* line, int row, unsigned char* out) {
         } else if (c == ' ') {
             out[row * WIDTH + col] = 0;
         } else {
-            printf("Ошибка: недопустимый символ '%c' (строка %d, столбец %d)\n", c, row + 1, col + 1);
+            printf("Ошибка символ '%c' (строка %d, столбец %d)\n", c, row + 1, col + 1);
             res = -1;
         }
     }
     return res;
 }
 
-/* читает с stdin height строк по width символов в out, проверяет длину и символы */
+/* проверка по символам, по высоте и ширине */
 static int read_initial_grid(unsigned char* out) {
     int res = 0;
     char* line = malloc((size_t)WIDTH + 2U);
@@ -89,12 +89,12 @@ static int read_initial_grid(unsigned char* out) {
     } else {
         for (int row = 0; row < HEIGHT && res == 0; row++) {
             if (fgets(line, WIDTH + 2, stdin) == NULL) {
-                printf("Ошибка: неожиданный конец ввода, строка %d (нужно %d)\n", row + 1, HEIGHT);
+                printf("Ошибка: кривой ввод %d (нужно %d)\n", row + 1, HEIGHT);
                 res = -1;
             } else {
                 size_t len = strcspn(line, "\r\n");
                 if ((int)len != WIDTH) {
-                    printf("Ошибка: строка %d должна быть ровно из %d символов\n", row + 1, WIDTH);
+                    printf("Ошибка: строка %d должна быть из %d символов\n", row + 1, WIDTH);
                     res = -1;
                 } else {
                     res = parse_grid_row(line, row, out);
@@ -106,7 +106,7 @@ static int read_initial_grid(unsigned char* out) {
     return res;
 }
 
-/* рисует сетку в ncurses: * и пробел по координатам */
+/* рисует сетку в ncurses */
 static void draw_grid(const unsigned char* grid) {
     for (int y = 0; y < HEIGHT; y++) {
         for (int x = 0; x < WIDTH; x++) {
@@ -116,7 +116,7 @@ static void draw_grid(const unsigned char* grid) {
     }
 }
 
-/* закрывает ncurses: endwin, при необходимости delscreen и fclose на отдельном tty */
+/* закрывает ncurses */
 static void ncurses_cleanup(FILE* tty, SCREEN* scr) {
     (void)endwin();
     if (scr != NULL) {
@@ -127,7 +127,7 @@ static void ncurses_cleanup(FILE* tty, SCREEN* scr) {
     }
 }
 
-/* включает ncurses: если stdin терминал — initscr, иначе экран и клавиатура через /dev/tty */
+/* включает ncurses */
 static int ncurses_start(FILE** tty_out, SCREEN** scr_out) {
     int res = 0;
     FILE* tty = NULL;
@@ -136,18 +136,18 @@ static int ncurses_start(FILE** tty_out, SCREEN** scr_out) {
     *scr_out = NULL;
     if (isatty(STDIN_FILENO)) {
         if (initscr() == NULL) {
-            printf("Ошибка: initscr() не удался\n");
+            printf("Ошибка initscr \n");
             res = -1;
         }
     } else {
         tty = fopen("/dev/tty", "r+");
         if (tty == NULL) {
-            printf("Ошибка: не удалось открыть /dev/tty (ввод перенаправлен)\n");
+            printf("Ошибка не открыть /dev/tty \n");
             res = -1;
         } else {
             scr = newterm(NULL, tty, tty);
             if (scr == NULL) {
-                printf("Ошибка: newterm() не удался\n");
+                printf("Ошибка newterm() \n");
                 (void)fclose(tty);
                 res = -1;
             } else {
@@ -160,7 +160,7 @@ static int ncurses_start(FILE** tty_out, SCREEN** scr_out) {
     return res;
 }
 
-/* настройки ввода: cbreak, без echo, keypad, halfdelay — пауза ожидания getch в 0.1 с */
+/* конфиг ui */
 static void configure_ui(int speed_tenths) {
     (void)cbreak();
     (void)noecho();
@@ -170,7 +170,7 @@ static void configure_ui(int speed_tenths) {
     (void)halfdelay(speed_tenths);
 }
 
-/* цикл пока не пробел: рисует поколение, ждёт клавишу, a/z меняют скорость, иначе тик симуляции */
+/* рисует поколение, ждёт клавишу, a/z меняют скорость*/
 static int run_loop(unsigned char* cur, unsigned char* nxt) {
     int res = 0;
     int speed = SPEED_START;
@@ -179,8 +179,7 @@ static int run_loop(unsigned char* cur, unsigned char* nxt) {
         (void)erase();
         draw_grid(cur);
         (void)refresh();
-        /* getch (ncurses): читает одну клавишу из stdscr; при halfdelay ждёт не дольше заданного
-           интервала — если время вышло, возвращает ERR (тогда тоже делаем тик симуляции). */
+        /* getch (ncurses) читает одну клавишу */
         int ch = getch();
         if (ch == ' ') {
             done = 1;
@@ -203,13 +202,13 @@ static int run_loop(unsigned char* cur, unsigned char* nxt) {
     return res;
 }
 
-/* два буфера, ввод сетки, старт ncurses, цикл игры, очистка и освобождение памяти */
+/* создание тип окружения */
 static int game_life_main(void) {
     int res = 0;
     unsigned char* a = calloc((size_t)WIDTH * (size_t)HEIGHT, 1);
     unsigned char* b = calloc((size_t)WIDTH * (size_t)HEIGHT, 1);
     if (a == NULL || b == NULL) {
-        printf("Ошибка: не удалось выделить память (calloc)\n");
+        printf("Ошибка calloc\n");
         res = 1;
     } else if (read_initial_grid(a) != 0) {
         res = 1;
@@ -229,7 +228,6 @@ static int game_life_main(void) {
     return res;
 }
 
-/* точка входа: делегирует всё в game_life_main и возвращает её код */
 int main(void) {
     int res = game_life_main();
     return res;
